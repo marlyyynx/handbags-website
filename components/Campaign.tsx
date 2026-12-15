@@ -3,17 +3,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { COLLECTIONS } from '@/lib/collections';
-import LightField from './LightField';
 import Particles from './Particles';
 
 const TOTAL = COLLECTIONS.length;
 const pad = (n: number) => String(n).padStart(2, '0');
 const wrap = (n: number) => (n + TOTAL) % TOTAL;
 
-// Points on the bag (percent of the square frame). `side` decides where the
-// label sits; `ly` is the label's height in the same frame.
+// Points on the bag (percent of the square frame) and where each label sits.
 const HOTSPOTS = [
-  { key: 'handle', label: 'Handle', x: 50, y: 17, side: 'r', ly: 10 },
+  { key: 'handle', label: 'Handle', x: 50, y: 17, side: 'r', ly: 12 },
   { key: 'clasp', label: 'Clasp', x: 50, y: 52, side: 'r', ly: 40 },
   { key: 'leather', label: 'Leather', x: 74, y: 62, side: 'r', ly: 80 },
   { key: 'stitching', label: 'Stitching', x: 28, y: 74, side: 'l', ly: 74 },
@@ -32,6 +30,8 @@ export default function Campaign() {
   const dragX = useRef<number | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const bgRef = useRef<HTMLImageElement>(null);
+  const lightRef = useRef<HTMLDivElement>(null);
   const bagRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLDivElement>(null);
   const introRef = useRef<HTMLDivElement>(null);
@@ -61,7 +61,30 @@ export default function Campaign() {
     };
   }, []);
 
-  // Bag floats gently up and down, never spins.
+  // Living light: the backdrop slowly breathes and drifts, and a soft light
+  // wanders across it, so the scene is never frozen.
+  useLayoutEffect(() => {
+    if (reduce.current) return;
+    const ctx = gsap.context(() => {
+      gsap.to(lightRef.current, { xPercent: 6, yPercent: -4, duration: 14, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+      gsap.to(lightRef.current, { opacity: 0.55, duration: 4.5, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+    });
+    return () => ctx.revert();
+  }, []);
+
+  // Each collection's backdrop fades in and slowly drifts.
+  useEffect(() => {
+    const el = bgRef.current;
+    if (!el) return;
+    const tw = gsap.fromTo(el, { opacity: 0, scale: 1.05 }, { opacity: 1, duration: 1.2, ease: 'power2.out' });
+    const drift = reduce.current ? null : gsap.to(el, { scale: 1.0, xPercent: -1.2, duration: 22, repeat: -1, yoyo: true, ease: 'sine.inOut', delay: 1.2 });
+    return () => {
+      tw.kill();
+      drift?.kill();
+    };
+  }, [index]);
+
+  // Bag floats gently, never spins.
   useEffect(() => {
     const bag = bagRef.current;
     if (!bag || reduce.current || spot) return;
@@ -75,14 +98,14 @@ export default function Campaign() {
     if (progressRef.current) gsap.to(progressRef.current, { scaleX: (index + 1) / TOTAL, duration: 1.2, ease: 'power2.out' });
   }, [index]);
 
-  // Transition: the model drifts out and softens, the next one settles in from the other side.
-  // No sweep or wave here; the silk lives in the background.
+  // Transition: backdrop and model soften, swap, then settle in from the other side.
   const goTo = useCallback(
     (target: number, dir: Dir) => {
       if (busy.current || spot) return;
       const next = wrap(target);
       if (next === indexRef.current) return;
       const stage = stageRef.current;
+      const bg = bgRef.current;
       const swap = () => {
         indexRef.current = next;
         setIndex(next);
@@ -93,14 +116,14 @@ export default function Campaign() {
       }
       busy.current = true;
       const tl = gsap.timeline({ onComplete: () => { busy.current = false; } });
-      tl.to(stage, { opacity: 0, xPercent: -dir * 5, filter: 'blur(10px)', scale: 0.985, duration: 0.7, ease: 'power2.inOut' }, 0)
-        .add(swap, 0.7)
-        .fromTo(
-          stage,
-          { opacity: 0, xPercent: dir * 5, filter: 'blur(10px)', scale: 1.012 },
-          { opacity: 1, xPercent: 0, filter: 'blur(0px)', scale: 1, duration: 1.1, ease: 'power3.out' },
-          0.7,
-        );
+      tl.to(stage, { opacity: 0, xPercent: -dir * 5, filter: 'blur(10px)', scale: 0.985, duration: 0.7, ease: 'power2.inOut' }, 0);
+      if (bg) tl.to(bg, { opacity: 0, duration: 0.7, ease: 'power2.inOut' }, 0);
+      tl.add(swap, 0.7).fromTo(
+        stage,
+        { opacity: 0, xPercent: dir * 5, filter: 'blur(10px)', scale: 1.012 },
+        { opacity: 1, xPercent: 0, filter: 'blur(0px)', scale: 1, duration: 1.1, ease: 'power3.out' },
+        0.7,
+      );
     },
     [spot],
   );
@@ -137,7 +160,7 @@ export default function Campaign() {
     if (Math.abs(dx) > 60) (dx < 0 ? next : prev)();
   };
 
-  // Spotlight: the bag is centred, the model recedes, leader lines draw in.
+  // Spotlight: the bag comes forward, the model recedes, leader lines draw in.
   useEffect(() => {
     const model = modelRef.current;
     if (!model) return;
@@ -165,8 +188,29 @@ export default function Campaign() {
       onPointerUp={onUp}
       onPointerCancel={() => (dragX.current = null)}
     >
-      {/* Living backdrop: drifting light, silk behind the model, spotlight, bokeh */}
-      <LightField palette={c.palette} />
+      {/* Backdrop: palette gradient under the generated collection scene */}
+      <div
+        className="absolute inset-0"
+        style={{ background: `radial-gradient(80% 70% at 65% 40%, ${c.palette[2]}55 0%, transparent 70%), linear-gradient(120deg, ${c.palette[0]} 0%, ${c.palette[1]} 100%)` }}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={bgRef}
+        key={c.slug}
+        src={c.background}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover"
+        draggable={false}
+        onError={(e) => (e.currentTarget.style.display = 'none')}
+      />
+      {/* Readability: darker on the left where the copy sits */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/65 via-black/15 to-transparent" />
+      {/* Wandering soft light */}
+      <div
+        ref={lightRef}
+        className="pointer-events-none absolute -inset-[15%] mix-blend-soft-light"
+        style={{ background: `radial-gradient(40% 40% at 62% 36%, ${c.palette[2]} 0%, transparent 70%)`, opacity: 0.35 }}
+      />
       <div className="grain absolute inset-0" />
 
       {/* Giant, faint collection name */}
@@ -177,48 +221,48 @@ export default function Campaign() {
       {/* Stage: one model, one bag, one collection */}
       <div ref={stageRef} className="absolute inset-0 z-10">
         <div className="absolute left-6 right-6 top-[15svh] z-10 max-w-[30rem] md:left-[6vw] md:right-auto md:top-[24svh] md:w-[28vw]">
-          <p className="font-sans text-[11px] uppercase tracking-[0.35em] text-[#f7efe6]/70">No. {c.number}</p>
+          <p className="font-sans text-[11px] uppercase tracking-[0.35em] text-[#f7efe6]/75">No. {c.number} — Collection</p>
           <h1 className="mt-3 font-serif text-[clamp(2.6rem,5.6vw,5.4rem)] font-normal leading-[0.98]">{c.name}</h1>
           <p className="mt-4 font-serif text-[clamp(1.15rem,1.7vw,1.5rem)] italic" style={{ color: c.palette[2] }}>
             {c.headline}
           </p>
-          <p className="mt-4 hidden max-w-sm font-sans text-[15px] leading-relaxed text-[#f7efe6]/75 md:block">{c.description}</p>
+          <p className="mt-4 hidden max-w-sm font-sans text-[15px] leading-relaxed text-[#f7efe6]/80 md:block">{c.description}</p>
           <button
             type="button"
             onClick={() => setSpot(true)}
-            className="mt-7 border-b border-[#f7efe6]/50 pb-1 font-sans text-[11px] uppercase tracking-[0.32em] transition hover:border-[#f7efe6]"
+            className="group mt-7 inline-flex items-center gap-3 rounded-full border border-[#f7efe6]/45 px-6 py-3 font-sans text-[11px] uppercase tracking-[0.3em] transition hover:border-[#f7efe6] hover:bg-[#f7efe6]/10"
           >
             Explore collection
           </button>
         </div>
 
         {/* Centred wrapper: the parallax tween moves only the inner element, so the centring never breaks */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-[13svh] z-[5] flex justify-center">
-        <div ref={modelRef} className="pointer-events-auto relative h-[58svh] md:h-[77svh]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={c.model}
-            src={c.model}
-            alt={`Model wearing the ${c.name} collection`}
-            className="h-full w-auto object-contain drop-shadow-[0_20px_34px_rgba(0,0,0,0.45)]"
-            draggable={false}
-            onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-          />
-          <div className="absolute -bottom-2 left-1/2 h-5 w-[70%] -translate-x-1/2 rounded-[50%] bg-black/60 blur-md" />
-        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-[12svh] z-[5] flex justify-center">
+          <div ref={modelRef} className="pointer-events-auto relative h-[60svh] md:h-[78svh]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={c.model}
+              src={c.model}
+              alt={`Model wearing the ${c.name} collection`}
+              className="h-full w-auto object-contain drop-shadow-[0_22px_36px_rgba(0,0,0,0.5)]"
+              draggable={false}
+              onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+            />
+            <div className="absolute -bottom-2 left-1/2 h-5 w-[70%] -translate-x-1/2 rounded-[50%] bg-black/60 blur-md" />
+          </div>
         </div>
 
-        <div ref={bagRef} className="absolute bottom-[24svh] right-[5vw] z-[6] w-[30vw] max-w-[440px] md:bottom-[24svh] md:w-[23vw]">
+        <div ref={bagRef} className="absolute bottom-[24svh] right-[5vw] z-[6] w-[30vw] max-w-[480px] md:w-[25vw]">
           <button type="button" onClick={() => setSpot(true)} className="block w-full" aria-label={`Inspect the ${c.name} handbag`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img key={c.bag} src={c.bag} alt={`${c.name} handbag`} className="w-full object-contain drop-shadow-[0_22px_26px_rgba(0,0,0,0.45)]" draggable={false} />
+            <img key={c.bag} src={c.bag} alt={`${c.name} handbag`} className="w-full object-contain drop-shadow-[0_26px_30px_rgba(0,0,0,0.5)]" draggable={false} />
           </button>
         </div>
 
         <Particles key={c.slug} seed={c.slug} palette={c.palette} />
       </div>
 
-      {/* Product spotlight: large bag, leader lines to four materials, light sheen */}
+      {/* Product spotlight: large bag, leader lines to materials */}
       {spot && (
         <div
           ref={spotRef}
@@ -226,21 +270,23 @@ export default function Campaign() {
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
-          <button type="button" onClick={() => setSpot(false)} className="absolute right-6 top-6 font-sans text-[11px] uppercase tracking-[0.3em] text-[#f7efe6]/80 hover:text-white">
-            Close
+          <div className="absolute left-6 top-6 md:left-10">
+            <p className="font-sans text-[11px] uppercase tracking-[0.35em]" style={{ color: c.palette[2] }}>
+              {c.name} · {c.number}
+            </p>
+            <p className="mt-2 font-serif text-[clamp(1.6rem,3vw,2.4rem)] leading-tight">Every detail tells a story.</p>
+          </div>
+          <button type="button" onClick={() => setSpot(false)} className="absolute right-6 top-6 font-sans text-[11px] uppercase tracking-[0.3em] text-[#f7efe6]/80 hover:text-white md:right-10">
+            Back to collection
           </button>
-          <p className="absolute left-6 top-6 font-sans text-[11px] uppercase tracking-[0.3em]" style={{ color: c.palette[2] }}>
-            {c.name} · {c.number}
-          </p>
 
-          <div ref={spotBagRef} className="relative aspect-square h-[min(64svh,560px)] w-[min(64svh,560px)]">
+          <div ref={spotBagRef} className="relative aspect-square h-[min(62svh,560px)] w-[min(62svh,560px)] translate-x-[4%]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={c.bag} alt={`${c.name} handbag, enlarged`} className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_30px_44px_rgba(0,0,0,0.6)]" draggable={false} />
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
               <div data-sheen className="absolute -inset-y-8 left-0 w-1/3 rotate-[14deg] bg-gradient-to-r from-transparent via-white/25 to-transparent mix-blend-soft-light" />
             </div>
 
-            {/* Leader lines (desktop) */}
             <svg className="pointer-events-none absolute inset-0 hidden h-full w-full overflow-visible md:block" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
               {HOTSPOTS.map((h) => (
                 <line
@@ -249,11 +295,10 @@ export default function Campaign() {
                   pathLength={1}
                   x1={h.x}
                   y1={h.y}
-                  x2={h.side === 'r' ? 116 : -16}
+                  x2={h.side === 'r' ? 118 : -18}
                   y2={h.ly}
                   stroke={c.palette[2]}
-                  strokeWidth={0.6}
-                  strokeOpacity={0.8}
+                  strokeOpacity={0.85}
                   strokeDasharray="1"
                   strokeDashoffset="1"
                   vectorEffect="non-scaling-stroke"
@@ -262,11 +307,10 @@ export default function Campaign() {
               ))}
             </svg>
 
-            {HOTSPOTS.map((h, i) => (
+            {HOTSPOTS.map((h) => (
               <div key={h.key} data-hotspot className="absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center" style={{ left: `${h.x}%`, top: `${h.y}%` }}>
                 <span className="absolute inset-0 animate-ping rounded-full opacity-30" style={{ background: c.palette[2] }} />
                 <span className="relative h-2 w-2 rounded-full" style={{ background: c.palette[2], boxShadow: `0 0 0 3px ${c.palette[2]}33` }} />
-                <span className="sr-only">{i + 1}</span>
               </div>
             ))}
 
@@ -274,8 +318,8 @@ export default function Campaign() {
               <div
                 key={`label-${h.key}`}
                 data-material
-                className="absolute hidden w-[220px] -translate-y-1/2 md:block"
-                style={{ top: `${h.ly}%`, ...(h.side === 'r' ? { left: '119%' } : { right: '119%', textAlign: 'right' as const }) }}
+                className="absolute hidden w-[210px] -translate-y-1/2 md:block"
+                style={{ top: `${h.ly}%`, ...(h.side === 'r' ? { left: '121%' } : { right: '121%', textAlign: 'right' as const }) }}
               >
                 <p className="font-sans text-[10px] uppercase tracking-[0.32em]" style={{ color: c.palette[2] }}>
                   {h.label}
@@ -285,7 +329,6 @@ export default function Campaign() {
             ))}
           </div>
 
-          {/* Mobile list */}
           <ol className="mt-6 grid w-full max-w-md gap-3 md:hidden">
             {HOTSPOTS.map((h) => (
               <li key={h.key} data-material className="font-sans text-[13px] leading-snug text-[#f7efe6]/85">
@@ -299,35 +342,43 @@ export default function Campaign() {
         </div>
       )}
 
-      {/* Bottom controls */}
+      {/* Bottom controls: prev/next and counter bottom-left, small bag pager bottom-right */}
       <div className="absolute inset-x-0 bottom-0 z-40 px-6 pb-6 md:px-10">
         <div className="mb-5 h-px w-full bg-[#f7efe6]/15">
           <div ref={progressRef} className="h-px w-full origin-left bg-[#f7efe6]/80" style={{ transform: `scaleX(${(index + 1) / TOTAL})` }} />
         </div>
         <div className="flex items-end justify-between gap-6">
-          <nav aria-label="Collections" className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            {COLLECTIONS.map((k, i) => (
-              <button
-                key={k.slug}
-                type="button"
-                aria-current={i === index ? 'true' : undefined}
-                onClick={() => goTo(i, i > indexRef.current ? 1 : -1)}
-                className={`font-sans text-[11px] tracking-[0.3em] transition ${i === index ? 'text-[#f7efe6]' : 'text-[#f7efe6]/45 hover:text-[#f7efe6]/80'}`}
-              >
-                {pad(i + 1)}
-                <span className="ml-2 hidden font-serif text-base italic tracking-normal md:inline" style={{ color: i === index ? c.palette[2] : undefined }}>
-                  {i === index ? k.name : ''}
-                </span>
-              </button>
-            ))}
-          </nav>
-          <div className="flex items-center gap-7 font-sans text-[11px] uppercase tracking-[0.3em] text-[#f7efe6]/75">
-            <button type="button" onClick={prev} aria-label="Previous collection" className="hover:text-[#f7efe6]">
-              ← Prev
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={prev} aria-label="Previous collection" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#f7efe6]/40 font-sans text-base transition hover:bg-[#f7efe6] hover:text-[#120a0c]">
+              ‹
             </button>
-            <button type="button" onClick={next} aria-label="Next collection" className="hover:text-[#f7efe6]">
-              Next →
+            <button type="button" onClick={next} aria-label="Next collection" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#f7efe6]/40 font-sans text-base transition hover:bg-[#f7efe6] hover:text-[#120a0c]">
+              ›
             </button>
+            <p className="ml-2 font-sans text-sm tracking-[0.25em]">
+              {pad(index + 1)} <span className="text-[#f7efe6]/45">/ {pad(TOTAL)}</span>
+            </p>
+          </div>
+
+          <div className="flex flex-col items-end gap-3">
+            <p className="hidden font-sans text-[10px] uppercase tracking-[0.3em] text-[#f7efe6]/60 md:block">Drag to explore</p>
+            <div role="tablist" aria-label="Collections" className="flex items-center gap-2">
+              {COLLECTIONS.map((k, i) => (
+                <button
+                  key={k.slug}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === index}
+                  aria-label={k.name}
+                  onClick={() => goTo(i, i > indexRef.current ? 1 : -1)}
+                  className={`relative h-12 w-10 overflow-hidden rounded-md border transition md:h-14 md:w-12 ${i === index ? 'border-[#f7efe6] shadow-[0_0_0_1px_rgba(247,239,230,0.35)]' : 'border-[#f7efe6]/20 opacity-55 hover:opacity-100'}`}
+                  style={{ background: `linear-gradient(160deg, ${k.palette[1]}, ${k.palette[0]})` }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={k.bag} alt="" className="h-full w-full object-contain p-1" draggable={false} />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>

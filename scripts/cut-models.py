@@ -14,7 +14,8 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "tmp-assets" / "raw" / "v3"
+import os
+RAW = ROOT / "tmp-assets" / "raw" / os.environ.get("RAW_SET", "v3")
 OUT = ROOT / "public" / "assets" / "models"
 NAMES = ["crimson", "emerald", "ivory", "midnight", "rose", "golden"]
 

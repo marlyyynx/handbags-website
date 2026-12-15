@@ -10,6 +10,8 @@ export type Collection = {
   materials: { clasp: string; stitching: string; handle: string; leather: string };
   bag: string;
   model: string;
+  /** full-bleed collection backdrop (generated); the palette gradient shows if it is missing */
+  background: string;
   /** optional generated particle PNGs (single objects, transparent). Empty = CSS petals. */
   particles: string[];
 };
@@ -34,6 +36,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-crimson'),
     model: asset('models', 'model-crimson'),
+    background: '/assets/backgrounds/crimson-muse.jpg',
     particles: [],
   },
   {
@@ -53,6 +56,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-emerald'),
     model: asset('models', 'model-emerald'),
+    background: '/assets/backgrounds/emerald-envy.jpg',
     particles: [],
   },
   {
@@ -72,6 +76,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-ivory'),
     model: asset('models', 'model-ivory'),
+    background: '/assets/backgrounds/ivory-grace.jpg',
     particles: [],
   },
   {
@@ -91,6 +96,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-midnight'),
     model: asset('models', 'model-midnight'),
+    background: '/assets/backgrounds/midnight-icon.jpg',
     particles: [],
   },
   {
@@ -110,6 +116,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-rose'),
     model: asset('models', 'model-rose'),
+    background: '/assets/backgrounds/rose-affair.jpg',
     particles: [],
   },
   {
@@ -129,6 +136,7 @@ export const COLLECTIONS: Collection[] = [
     },
     bag: asset('bags', 'bag-golden'),
     model: asset('models', 'model-golden'),
+    background: '/assets/backgrounds/golden-heritage.jpg',
     particles: [],
   },
 ];
