@@ -192,7 +192,9 @@ export default function Campaign() {
           </button>
         </div>
 
-        <div ref={modelRef} className="absolute bottom-[13svh] left-1/2 z-[5] h-[58svh] -translate-x-1/2 md:h-[77svh]">
+        {/* Centred wrapper: the parallax tween moves only the inner element, so the centring never breaks */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-[13svh] z-[5] flex justify-center">
+        <div ref={modelRef} className="pointer-events-auto relative h-[58svh] md:h-[77svh]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={c.model}
@@ -203,6 +205,7 @@ export default function Campaign() {
             onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
           />
           <div className="absolute -bottom-2 left-1/2 h-5 w-[70%] -translate-x-1/2 rounded-[50%] bg-black/60 blur-md" />
+        </div>
         </div>
 
         <div ref={bagRef} className="absolute bottom-[24svh] right-[5vw] z-[6] w-[30vw] max-w-[440px] md:bottom-[24svh] md:w-[23vw]">
