@@ -7,7 +7,7 @@ then crop to the subject with a small margin. Output goes to public/assets.
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "tmp-assets" / "raw"
@@ -19,6 +19,11 @@ JOBS = {
     "model-crimson": "models", "model-emerald": "models", "model-ivory": "models",
     "model-midnight": "models", "model-rose": "models", "model-golden": "models",
 }
+
+
+def blur(arr, sigma):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(arr.astype(np.float32), sigma)
 
 
 def key(path: Path, out: Path, max_side: int, pad_ratio: float = 0.03):
@@ -37,12 +42,30 @@ def key(path: Path, out: Path, max_side: int, pad_ratio: float = 0.03):
     # de-spill: pull green down to the other channels' max where it leaks
     g2 = np.minimum(g, np.maximum(r, b) * 1.05 + 4)
     rgb = np.stack([r, g2, b], axis=-1)
+    # colour decontamination: edge pixels take the colour of nearby solid subject,
+    # which removes the green halo that bleeds into hair, fabric and skin edges.
+    solid = (alpha > 0.97).astype(np.float32)
+    edge = (alpha > 0.02) & (alpha < 0.97)
+    if edge.any():
+        sigma = 4.0
+        w = blur(solid, sigma) + 1e-6
+        clean = np.stack([blur(rgb[..., k] * solid, sigma) / w for k in range(3)], axis=-1)
+        rgb = np.where(edge[..., None], clean, rgb)
+    alpha8 = (alpha * 255).astype(np.uint8)
+    # tighten the matte slightly so no backdrop fringe remains
+    alpha = np.clip((alpha - 0.04) / 0.92, 0.0, 1.0)
     alpha8 = (alpha * 255).astype(np.uint8)
     # drop tiny stray specks of backdrop
-    ys, xs = np.where(alpha > 0.5)
-    if len(xs) == 0:
+    # ignore stray specks: keep only rows/cols with real subject mass
+    mask = alpha > 0.5
+    rows = mask.sum(axis=1)
+    cols = mask.sum(axis=0)
+    keep_r = np.where(rows > max(3, rows.max() * 0.004))[0]
+    keep_c = np.where(cols > max(3, cols.max() * 0.004))[0]
+    if len(keep_r) == 0 or len(keep_c) == 0:
         raise SystemExit(f"no subject found in {path}")
-    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    y0, y1 = keep_r.min(), keep_r.max()
+    x0, x1 = keep_c.min(), keep_c.max()
     h, w = alpha.shape
     pad = int(max(x1 - x0, y1 - y0) * pad_ratio)
     x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
